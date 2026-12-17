@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Veludance</title>
+<meta name="claude:search" content="Jogo de ritmo em que o Exu Veludo dança ao som de um atabaque sintetizado. Toque nas quatro setas no tempo certo para fazer pontos e combos, num palco de veludo vinho e dourado.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Monoton&family=Figtree:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{height:100%;margin:0;background:#22040f;color:#f6e7c8;font-family:Figtree,system-ui,sans-serif}
+*{box-sizing:inherit}
+body{display:flex;justify-content:center}
+#jogo{position:relative;width:100%;max-width:460px;height:100%;display:flex;flex-direction:column}
+canvas{flex:1;min-height:0;width:100%}
+#botoes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:8px}
+button{font:800 1.8rem Figtree,sans-serif;height:76px;border-radius:16px;border:2px solid #d9a441;background:#4a0a20;color:#f6e7c8;touch-action:none;cursor:pointer;user-select:none}
+button:active{background:#8c1238}
+#tela{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;background:rgba(34,4,15,.9)}
+h1{font:400 2.8rem Monoton,Georgia,serif;color:#d9a441;margin:0 0 16px}
+p{max-width:30ch;line-height:1.5;margin:0 0 24px}
+.nivel{font-size:1.1rem;height:auto;width:200px;padding:12px;margin:5px;border-radius:40px;background:#8c1238}
+</style>
+</head>
+<body>
+<div id="jogo">
+<canvas aria-label="Palco do Veludance"></canvas>
+<div id="botoes"><button aria-label="Esquerda">←</button><button aria-label="Baixo">↓</button><button aria-label="Cima">↑</button><button aria-label="Direita">→</button></div>
+<div id="tela">
+<h1>Veludance</h1>
+<p id="texto">Toque na seta quando ela chegar ao círculo dourado. O Exu Veludo dança junto. Ligue o som; no computador, use as setas do teclado.</p>
+<button class="nivel" data-n="0">Fácil</button><button class="nivel" data-n="1">Médio</button><button class="nivel" data-n="2">Difícil</button>
+</div>
+</div>
+<script>
+const c=document.querySelector('canvas'),g=c.getContext('2d'),tela=document.getElementById('tela');
+const setas=['←','↓','↑','→'],cores=['#e0355f','#d9a441','#9b5de5','#3bc4a8'],NIVEIS=[{nome:'Fácil',b:.62,passo:2,total:45,vel:.3,janela:.23,dano:6},{nome:'Médio',b:.54,passo:1,total:100,vel:.39,janela:.18,dano:9},{nome:'Difícil',b:.46,passo:1,total:150,vel:.5,janela:.14,dano:11}];
+let BATIDA=.54,TOTAL=100,nv=NIVEIS[1],ruido;
+let W,H,audio,inicio,notas=[],pontos=0,combo=0,melhor=0,acertos=0,aviso='',avisoT=0,pose=-1,poseT=0,rodando=false,batidaTocada=0,axe=100,giro=0,fx=[],recorde=0;
+function atabaque(q,f,vol,tapa){som(f*(tapa?2.2:1.5),q,tapa?.09:.32,'sine',vol);
+const s=audio.createBufferSource(),filtro=audio.createBiquadFilter(),v=audio.createGain();s.buffer=ruido;filtro.type='bandpass';filtro.frequency.value=f*(tapa?9:4);v.gain.setValueAtTime(vol*(tapa?.9:.3),q);v.gain.exponentialRampToValueAtTime(.001,q+.06);s.connect(filtro).connect(v).connect(audio.destination);s.start(q);s.stop(q+.07)}
+function ajustar(){const d=devicePixelRatio||1;W=c.clientWidth;H=c.clientHeight;c.width=W*d;c.height=H*d;g.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',ajustar);ajustar();
+const agora=()=>audio?audio.currentTime-inicio:0;
+function som(f,q,dur,tipo,vol){const o=audio.createOscillator(),v=audio.createGain();o.type=tipo;o.frequency.setValueAtTime(f,q);o.frequency.exponentialRampToValueAtTime(f*.6,q+dur);v.gain.setValueAtTime(vol,q);v.gain.exponentialRampToValueAtTime(.001,q+dur);o.connect(v).connect(audio.destination);o.start(q);o.stop(q+dur)}
+document.querySelectorAll('.nivel').forEach(botao=>botao.onclick=()=>{nv=NIVEIS[botao.dataset.n];BATIDA=nv.b;TOTAL=nv.total;
+try{recorde=+localStorage.getItem('veluRecorde'+nv.nome)||0}catch(e){recorde=0}
+audio=audio||new AudioContext();
+if(!ruido){ruido=audio.createBuffer(1,audio.sampleRate*.1,audio.sampleRate);const a=ruido.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1}audio.resume();inicio=audio.currentTime+.1;
+notas=[];let ant=0;for(let i=0;i<TOTAL;i++){let d;do d=Math.random()*4|0;while(d===ant&&Math.random()<.6);ant=d;const quando=BATIDA*(4+i*nv.passo);notas.push({t:quando,d,feita:false});
+if(nv===NIVEIS[2]&&i%6===5&&i<TOTAL-1)notas.push({t:quando+BATIDA/2,d:(d+1+(Math.random()*3|0))%4,feita:false})}
+TOTAL=notas.length;
+pontos=combo=melhor=acertos=batidaTocada=giro=0;axe=100;fx=[];aviso='';rodando=true;tela.style.display='none'});
+function tocar(d){if(!rodando)return;pose=d;poseT=.35;const t=agora();
+const n=notas.find(n=>!n.feita&&n.d===d&&Math.abs(n.t-t)<nv.janela);
+if(!n){combo=0;axe-=3;aviso='Fora do tempo';avisoT=.5;return}
+n.feita=true;acertos++;combo++;melhor=Math.max(melhor,combo);axe=Math.min(100,axe+3);if(combo%10===0)giro=.7;
+for(let i=0;i<12;i++){const a=i*Math.PI/6;fx.push({x:W/4*(d+.5),y:H-40,vx:Math.cos(a)*150,vy:Math.sin(a)*150,a:1,cor:cores[d]})}const perfeito=Math.abs(n.t-t)<.08;
+pontos+=(perfeito?100:50)*Math.min(4,1+Math.floor(combo/10));aviso=perfeito?'Perfeito!':'Bom!';avisoT=.5;som(440*[1,1.19,1.33,1.5][d],audio.currentTime,.15,'triangle',.12)}
+document.querySelectorAll('#botoes button').forEach((b,i)=>{b.style.color=cores[i];b.onpointerdown=()=>tocar(i);b.onclick=e=>{if(e.detail===0)tocar(i)}});
+addEventListener('keydown',e=>{const i=['ArrowLeft','ArrowDown','ArrowUp','ArrowRight'].indexOf(e.key);if(i>=0){e.preventDefault();if(!e.repeat)tocar(i)}});
+function linha(pts,cor,l){g.strokeStyle=cor;g.lineWidth=l;g.lineCap=g.lineJoin='round';g.beginPath();pts.forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p));g.stroke()}
+function forma(pts,cor){g.fillStyle=cor;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p));g.fill()}
+function circ(x,y,r,cor){g.fillStyle=cor;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
+function exu(x,y,s,t){const ginga=Math.sin(t*Math.PI/BATIDA),p=poseT>0?pose:-1;
+g.save();g.translate(x+ginga*10+(p===0?-25:p===3?25:0),y+(p===1?14:p===2?-22:-Math.abs(ginga)*6));g.scale(s*(giro>0?Math.cos((.7-giro)/.7*Math.PI*4):1),s);
+forma([[-24,-105],[24,-105],[62+ginga*18,-8],[20,-22],[0,-6],[-20,-22],[-62+ginga*18,-8]],'#8c1238');
+linha([[-10,-48],[-18-(p===0?18:0),-22],[-16-(p===0?28:0),0]],'#0d0a10',14);
+linha([[10,-48],[18+(p===3?18:0),-22],[16+(p===3?28:0),0]],'#0d0a10',14);
+forma([[-22,-108],[22,-108],[16,-44],[-16,-44]],'#17101c');
+linha([[-20,-105],[0,-60],[20,-105]],'#d9a441',3);
+const braco=lado=>{const alto=p===2,aberto=(lado<0&&p===0)||(lado>0&&p===3),m=alto?[38*lado,-160]:aberto?[68*lado,-100]:p===1?[30*lado,-52]:[46*lado,-72-ginga*lado*22];linha([[20*lado,-100],[40*lado,alto?-118:-88],m],'#17101c',11);circ(...m,7,'#8a5636')};
+braco(-1);braco(1);
+circ(0,-125,18,'#8a5636');circ(-6,-127,2,'#000');circ(6,-127,2,'#000');linha([[-7,-117],[0,-114],[7,-117]],'#2a120a',2);
+forma([[-32,-138],[32,-138],[30,-132],[-30,-132]],'#0d0a10');forma([[-18,-138],[-15,-164],[15,-164],[18,-138]],'#0d0a10');linha([[-17,-142],[17,-142]],'#c2184b',6);
+g.restore()}
+let ultimo=0;
+function quadro(ms){const dt=Math.min(.05,(ms-ultimo)/1000);ultimo=ms;poseT-=dt;avisoT-=dt;giro-=dt;
+const t=rodando?agora():ms/1000;
+g.fillStyle='#22040f';g.fillRect(0,0,W,H);
+for(let x=0;x<W;x+=46){g.fillStyle='#3a0819';g.fillRect(x,0,22,H*.62)}
+forma([[W/2-20,0],[W/2+20,0],[W/2+120,H*.62],[W/2-120,H*.62]],'rgba(255,220,150,.12)');
+g.fillStyle='#12020a';g.fillRect(0,H*.6,W,H);
+exu(W/2,H*.6,Math.min(1.25,H/440),t);
+const alvoY=H-40,faixa=W/4;
+for(let i=0;i<4;i++){g.strokeStyle='#d9a441';g.lineWidth=2;g.beginPath();g.arc(faixa*(i+.5),alvoY,26,0,7);g.stroke()}
+g.textAlign='center';g.textBaseline='middle';
+if(rodando){while(t+.1>=batidaTocada*BATIDA/4){const q=Math.max(audio.currentTime,inicio+batidaTocada*BATIDA/4),p=batidaTocada%16;
+if([0,6,10,12].includes(p))atabaque(q,70,.6);if(p===14||p===15)atabaque(q,80,.35,true);
+if([0,3,8,11].includes(p))atabaque(q,130,.3);if(p===6||p===14)atabaque(q,140,.25,true);
+if([2,4,7,10,12,15].includes(p))atabaque(q,200,.16,p%2===0);
+batidaTocada++}
+for(const n of notas){const y=alvoY-(n.t-t)*H*nv.vel;
+if(!n.feita&&t-n.t>nv.janela){n.feita=true;combo=0;axe-=nv.dano;aviso='Perdeu';avisoT=.5}
+if(!n.feita&&y>-30){const x=faixa*(n.d+.5);circ(x,y,24,cores[n.d]);g.fillStyle='#fff';g.font='800 28px Figtree,sans-serif';g.fillText(setas[n.d],x,y)}}
+g.fillStyle='#f6e7c8';g.font='800 20px Figtree,sans-serif';g.fillText(pontos+' pontos',W/2,24);
+if(combo>1)g.fillText(combo+' seguidos',W/2,50);
+if(avisoT>0){g.fillStyle='#d9a441';g.fillText(aviso,W/2,H*.66)}
+g.fillStyle='#4a0a20';g.fillRect(20,68,W-40,10);g.fillStyle=axe>35?'#d9a441':'#e0355f';g.fillRect(20,68,(W-40)*Math.max(0,axe)/100,10);
+g.fillStyle='#f6e7c8';g.font='500 13px Figtree,sans-serif';g.fillText('Axé',W/2,90);
+if(axe<=0||t>notas[TOTAL-1].t+1.2){rodando=false;recorde=Math.max(recorde,pontos);try{localStorage.setItem('veluRecorde'+nv.nome,recorde)}catch(e){}
+document.getElementById('texto').textContent=`${axe<=0?'O axé acabou.':'Gira completa!'} ${pontos} pontos, ${acertos} de ${TOTAL} passos, maior sequência de ${melhor}. Recorde no ${nv.nome}: ${recorde}.`;tela.style.display='flex'}}
+fx=fx.filter(f=>(f.a-=dt*2.2)>0);for(const f of fx){f.x+=f.vx*dt;f.y+=f.vy*dt;g.globalAlpha=f.a;circ(f.x,f.y,4,f.cor)}g.globalAlpha=1;
+requestAnimationFrame(quadro)}
+requestAnimationFrame(quadro);
+</script>
+</body>
+</html>
